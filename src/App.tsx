@@ -1,4 +1,11 @@
-import { useState, useMemo, type FormEvent, type ComponentProps } from 'react';
+import {
+  useState,
+  useMemo,
+  useEffect,
+  useRef,
+  type FormEvent,
+  type ComponentProps,
+} from 'react';
 import FullCalendar from '@fullcalendar/react';
 import classicThemePlugin from '@fullcalendar/react/themes/classic';
 import dayGridPlugin from '@fullcalendar/react/daygrid';
@@ -161,6 +168,8 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
   } = useAppointments();
 
   const role = user.role;
+  const [currentTime, setCurrentTime] = useState<number | null>(null);
+  const currentTimeRef = useRef<number | null>(null);
   const [selectedDoctorId, setSelectedDoctorId] = useState<string | 'all'>('all');
   const [visibleRange, setVisibleRange] = useState(getInitialWeekRange);
 
@@ -177,6 +186,22 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [isBooking, setIsBooking] = useState(false);
   const [bookingConfirmation, setBookingConfirmation] = useState<Appointment | null>(null);
+
+  useEffect(() => {
+    let lastPublishedMinute = -1;
+    const updateCurrentTime = () => {
+      const now = Date.now();
+      currentTimeRef.current = now;
+      const minute = Math.floor(now / 60_000);
+      if (minute !== lastPublishedMinute) {
+        lastPublishedMinute = minute;
+        setCurrentTime(now);
+      }
+    };
+    updateCurrentTime();
+    const intervalId = window.setInterval(updateCurrentTime, 1_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
 
   const bookingServiceOptions = useMemo(
     () =>
@@ -220,13 +245,33 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
     [appointments, selectedDoctorId]
   );
 
+  const patientAppointments = useMemo(
+    () =>
+      appointments
+        .filter((appointment) => appointment.patient.email.toLowerCase() === user.email.toLowerCase())
+        .sort((a, b) => Date.parse(a.start) - Date.parse(b.start)),
+    [appointments, user.email]
+  );
+  const canPatientModifySelectedAppointment = Boolean(
+    selectedAdminAppointment &&
+      selectedAdminAppointment.status !== 'cancelled' &&
+    currentTime !== null &&
+    Date.parse(selectedAdminAppointment.start) > currentTime
+  );
+  const canEditSelectedAppointment =
+    role === 'admin' || canPatientModifySelectedAppointment;
+  const canCancelSelectedAppointment =
+    selectedAdminAppointment?.status !== 'cancelled' &&
+    (role === 'admin' || canPatientModifySelectedAppointment);
+
   const calendarEvents: CalendarEventItem[] = useMemo(() => {
     if (role === 'patient') {
       return buildPatientCalendarEvents(
         appointments,
         visibleRange.start,
         visibleRange.end,
-        selectedDoctorId
+        selectedDoctorId,
+        currentTime ?? Number.MAX_SAFE_INTEGER
       );
     }
 
@@ -250,7 +295,7 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
           },
         };
       });
-  }, [role, appointments, visibleRange, selectedDoctorId]);
+  }, [role, appointments, visibleRange, selectedDoctorId, currentTime]);
 
   const businessHours = useMemo(() => {
     if (selectedDoctor) {
@@ -333,6 +378,12 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
       return;
     }
 
+    const now = currentTimeRef.current;
+    if (now === null || selectedSlot.start.getTime() <= now) {
+      setBookingError('Nie można zarezerwować terminu, który już się rozpoczął.');
+      return;
+    }
+
     if (
       !isDoctorAvailableForService(
         appointments,
@@ -388,6 +439,15 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
   const handleAdminAppointmentUpdate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selectedAdminAppointment || !adminAppointmentForm) return;
+    if (
+      role === 'patient' &&
+      (selectedAdminAppointment.status === 'cancelled' ||
+        currentTimeRef.current === null ||
+        Date.parse(selectedAdminAppointment.start) <= currentTimeRef.current)
+    ) {
+      setAdminAppointmentError('Tylko przyszłe, aktywne wizyty można edytować.');
+      return;
+    }
 
     const doctor = DOCTORS.find((item) => item.id === adminAppointmentForm.doctorId);
     const service = doctor?.services.find(
@@ -417,7 +477,8 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
 
     if (
       scheduleChanged &&
-      start < new Date() &&
+      currentTimeRef.current !== null &&
+      start.getTime() < currentTimeRef.current &&
       selectedAdminAppointment.status !== 'cancelled'
     ) {
       setAdminAppointmentError('Nie można przenieść aktywnej wizyty w przeszłość.');
@@ -452,11 +513,17 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
       patient: {
         firstName: adminAppointmentForm.firstName.trim(),
         lastName: adminAppointmentForm.lastName.trim(),
-        email: adminAppointmentForm.email.trim(),
+        email:
+          role === 'patient'
+            ? selectedAdminAppointment.patient.email
+            : adminAppointmentForm.email.trim(),
         phone: adminAppointmentForm.phone.trim(),
       },
       patientNote: adminAppointmentForm.patientNote.trim() || undefined,
-      adminNote: adminAppointmentForm.adminNote.trim() || undefined,
+      adminNote:
+        role === 'admin'
+          ? adminAppointmentForm.adminNote.trim() || undefined
+          : selectedAdminAppointment.adminNote,
     };
 
     setIsSavingAdminAppointment(true);
@@ -477,8 +544,19 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
 
   const handleAdminAppointmentCancel = async () => {
     if (!selectedAdminAppointment || selectedAdminAppointment.status === 'cancelled') return;
+    if (
+      role === 'patient' &&
+      (currentTimeRef.current === null ||
+        Date.parse(selectedAdminAppointment.start) <= currentTimeRef.current)
+    ) {
+      return;
+    }
     const patientName = `${selectedAdminAppointment.patient.firstName} ${selectedAdminAppointment.patient.lastName}`;
-    if (!window.confirm(`Czy na pewno anulować wizytę pacjenta ${patientName}?`)) return;
+    const confirmation =
+      role === 'admin'
+        ? `Czy na pewno anulować wizytę pacjenta ${patientName}?`
+        : 'Czy na pewno anulować tę wizytę?';
+    if (!window.confirm(confirmation)) return;
 
     setIsSavingAdminAppointment(true);
     setAdminAppointmentError(null);
@@ -725,6 +803,11 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
                           setBookingForm({ ...bookingForm, firstName: event.target.value })
                         }
                       />
+                      {role === 'patient' && (
+                        <span className="booking-form__hint">
+                          Zmiana terminu wymaga dostępności lekarza przez cały czas trwania usługi.
+                        </span>
+                      )}
                     </label>
                     <label>
                       Nazwisko
@@ -810,7 +893,7 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
         </div>
       )}
 
-      {isLoading ? (
+      {isLoading || (role === 'patient' && currentTime === null) ? (
         <div className="status-box">Ładowanie grafiku z db/appointments.json...</div>
       ) : (
         <main className="calendar-card">
@@ -911,7 +994,73 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
         </section>
       )}
 
-      {role === 'admin' && selectedAdminAppointment && adminAppointmentForm && (
+      {role === 'patient' && !isLoading && (
+        <section className="appointments-panel" aria-labelledby="my-appointments-title">
+          <header className="appointments-panel__header">
+            <div>
+              <h2 id="my-appointments-title">Moje wizyty</h2>
+              <p>{patientAppointments.length} rezerwacji</p>
+            </div>
+          </header>
+
+          {patientAppointments.length === 0 ? (
+            <p className="appointments-panel__empty">
+              Nie masz jeszcze zarezerwowanych wizyt. Wybierz wolny termin w kalendarzu.
+            </p>
+          ) : (
+            <div className="appointments-table-wrap">
+              <table className="appointments-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Termin</th>
+                    <th scope="col">Usługa</th>
+                    <th scope="col">Lekarz</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Akcje</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {patientAppointments.map((appointment) => {
+                    const doctor = DOCTORS.find((item) => item.id === appointment.doctorId);
+                    return (
+                      <tr
+                        key={appointment.id}
+                        className={
+                          appointment.status === 'cancelled'
+                            ? 'appointments-table__row--cancelled'
+                            : undefined
+                        }
+                      >
+                        <td>{appointmentDateTime(appointment)}</td>
+                        <td>{appointment.serviceName}</td>
+                        <td>{doctor?.name ?? 'Nieznany lekarz'}</td>
+                        <td>
+                          <span
+                            className={`appointment-status appointment-status--${appointment.status}`}
+                          >
+                            {APPOINTMENT_STATUS_LABELS[appointment.status]}
+                          </span>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn-secondary appointments-table__action"
+                            onClick={() => openAdminAppointment(appointment)}
+                          >
+                            Szczegóły
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {selectedAdminAppointment && adminAppointmentForm && (
         <div className="booking-modal-backdrop">
           <section
             className="booking-modal"
@@ -922,7 +1071,11 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
             <header className="booking-modal__header">
               <div>
                 <h2 id="admin-appointment-title">
-                  {isEditingAdminAppointment ? 'Edytuj rezerwację' : 'Szczegóły rezerwacji'}
+                  {isEditingAdminAppointment
+                    ? 'Edytuj rezerwację'
+                    : role === 'patient'
+                      ? 'Moja wizyta'
+                      : 'Szczegóły rezerwacji'}
                 </h2>
                 <p>{appointmentDateTime(selectedAdminAppointment)}</p>
               </div>
@@ -1033,11 +1186,12 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
                 </div>
 
                 <label>
-                  E-mail
+                  E-mail{role === 'patient' ? ' (nie można zmienić)' : ''}
                   <input
                     type="email"
                     required
                     value={adminAppointmentForm.email}
+                    readOnly={role === 'patient'}
                     onChange={(event) =>
                       setAdminAppointmentForm({
                         ...adminAppointmentForm,
@@ -1075,19 +1229,21 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
                   />
                 </label>
 
-                <label>
-                  Notatka recepcji
-                  <textarea
-                    rows={2}
-                    value={adminAppointmentForm.adminNote}
-                    onChange={(event) =>
-                      setAdminAppointmentForm({
-                        ...adminAppointmentForm,
-                        adminNote: event.target.value,
-                      })
-                    }
-                  />
-                </label>
+                {role === 'admin' && (
+                  <label>
+                    Notatka recepcji
+                    <textarea
+                      rows={2}
+                      value={adminAppointmentForm.adminNote}
+                      onChange={(event) =>
+                        setAdminAppointmentForm({
+                          ...adminAppointmentForm,
+                          adminNote: event.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                )}
 
                 {adminAppointmentError && (
                   <p className="booking-form__error" role="alert">
@@ -1162,7 +1318,7 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
                       <dd>{selectedAdminAppointment.patientNote}</dd>
                     </div>
                   )}
-                  {selectedAdminAppointment.adminNote && (
+                  {role === 'admin' && selectedAdminAppointment.adminNote && (
                     <div>
                       <dt>Notatka recepcji</dt>
                       <dd>{selectedAdminAppointment.adminNote}</dd>
@@ -1185,18 +1341,20 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
                   >
                     Zamknij
                   </button>
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    onClick={() => {
-                      setAdminAppointmentForm(toAdminAppointmentForm(selectedAdminAppointment));
-                      setIsEditingAdminAppointment(true);
-                      setAdminAppointmentError(null);
-                    }}
-                  >
-                    Edytuj
-                  </button>
-                  {selectedAdminAppointment.status !== 'cancelled' && (
+                  {canEditSelectedAppointment && (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      onClick={() => {
+                        setAdminAppointmentForm(toAdminAppointmentForm(selectedAdminAppointment));
+                        setIsEditingAdminAppointment(true);
+                        setAdminAppointmentError(null);
+                      }}
+                    >
+                      Edytuj
+                    </button>
+                  )}
+                  {canCancelSelectedAppointment && (
                     <button
                       type="button"
                       className="btn-danger"

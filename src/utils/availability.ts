@@ -81,7 +81,8 @@ export function buildPatientCalendarEvents(
   appointments: Appointment[],
   rangeStart: Date,
   rangeEnd: Date,
-  selectedDoctorId: string | 'all'
+  selectedDoctorId: string | 'all',
+  nowMs: number
 ): CalendarEventItem[] {
   const events: CalendarEventItem[] = [];
   const cursor = new Date(rangeStart);
@@ -93,6 +94,7 @@ export function buildPatientCalendarEvents(
         for (const minute of [0, 30]) {
           const slotStart = new Date(cursor);
           slotStart.setHours(hour, minute, 0, 0);
+          if (slotStart.getTime() <= nowMs) continue;
           const slotEnd = new Date(slotStart.getTime() + 30 * 60 * 1000);
 
           const workingDoctors = DOCTORS.filter(
