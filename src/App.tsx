@@ -164,10 +164,9 @@ export default function App() {
           title: `${isUrgent ? '[PILNE] ' : ''}${apt.patient.firstName} ${apt.patient.lastName} – ${apt.serviceName}`,
           start: apt.start,
           end: apt.end,
-          backgroundColor: isCancelled ? '#94a3b8' : isUrgent ? '#ea580c' : doctor?.color ?? '#2563eb',
-          borderColor: isCancelled ? '#64748b' : isUrgent ? '#c2410c' : doctor?.color ?? '#1d4ed8',
-          textColor: '#ffffff',
-          classNames: isCancelled ? ['fc-event-cancelled'] : [],
+          color: isCancelled ? '#94a3b8' : isUrgent ? '#ea580c' : doctor?.color ?? '#2563eb',
+          contrastColor: '#ffffff',
+          className: isCancelled ? 'fc-event-cancelled' : undefined,
           extendedProps: {
             appointment: apt,
           },
@@ -382,6 +381,19 @@ export default function App() {
           </button>
         ))}
       </section>
+
+      {role === 'patient' && (
+        <div className="calendar-legend" aria-label="Legenda dostępności terminów">
+          <span>
+            <i className="calendar-legend__swatch calendar-legend__swatch--available" />
+            Wolny termin — kliknij, aby zarezerwować
+          </span>
+          <span>
+            <i className="calendar-legend__swatch calendar-legend__swatch--unavailable" />
+            Brak miejsc
+          </span>
+        </div>
+      )}
 
       {selectedAdminAppointment && (
         <div className="selection-banner">
@@ -640,7 +652,6 @@ export default function App() {
             slotDuration="00:30:00"
             allDaySlot={false}
             weekends={true}
-            hiddenDays={[0]}
             businessHours={businessHours}
             events={calendarEvents}
             datesSet={handleDatesSet}

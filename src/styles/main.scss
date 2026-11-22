@@ -131,6 +131,39 @@ body {
   }
 }
 
+.calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.25rem;
+  align-items: center;
+  padding: 0.1rem 0.25rem;
+  color: $text-muted;
+  font-size: 0.8rem;
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  &__swatch {
+    width: 0.85rem;
+    height: 0.85rem;
+    border: 1px solid;
+    border-radius: 4px;
+
+    &--available {
+      background: #dbeafe;
+      border-color: #3b82f6;
+    }
+
+    &--unavailable {
+      background: #e2e8f0;
+      border-color: #94a3b8;
+    }
+  }
+}
+
 .doctor-pill {
   display: inline-flex;
   align-items: center;

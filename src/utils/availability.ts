@@ -7,10 +7,9 @@ export interface CalendarEventItem {
   title: string;
   start: string;
   end: string;
-  backgroundColor: string;
-  borderColor: string;
-  textColor: string;
-  classNames?: string[];
+  color: string;
+  contrastColor: string;
+  className?: string;
   extendedProps: Record<string, unknown>;
 }
 
@@ -126,12 +125,11 @@ export function buildPatientCalendarEvents(
               title:
                 selectedDoctorId === 'all'
                   ? `Wolne (${freeDoctors.length} lek.)`
-                  : 'Wolny termin',
+                  : '',
               start: zonedStart,
               end: zonedEnd,
-              backgroundColor: '#dcfce7',
-              borderColor: '#16a34a',
-              textColor: '#14532d',
+              color: '#dbeafe',
+              contrastColor: '#1e3a8a',
               extendedProps: {
                 isAvailable: true,
                 availableDoctors: freeDoctors,
@@ -140,12 +138,11 @@ export function buildPatientCalendarEvents(
           } else {
             events.push({
               id: `busy-${zonedStart}`,
-              title: 'Brak miejsc',
+              title: selectedDoctorId === 'all' ? 'Brak miejsc' : '',
               start: zonedStart,
               end: zonedEnd,
-              backgroundColor: '#f1f5f9',
-              borderColor: '#cbd5e1',
-              textColor: '#64748b',
+              color: '#e2e8f0',
+              contrastColor: '#475569',
               extendedProps: {
                 isAvailable: false,
                 availableDoctors: [],
