@@ -387,6 +387,157 @@ body {
   }
 }
 
+.btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #dc2626;
+  border-radius: 8px;
+  padding: 0.55rem 0.9rem;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: #b91c1c;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.appointments-panel {
+  overflow: hidden;
+  background: $bg-card;
+  border: 1px solid $border-color;
+  border-radius: 12px;
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid $border-color;
+
+    h2 {
+      margin: 0;
+      font-size: 1.1rem;
+    }
+
+    p {
+      margin: 0.25rem 0 0;
+      color: $text-muted;
+      font-size: 0.85rem;
+    }
+  }
+
+  &__empty {
+    margin: 0;
+    padding: 1.5rem;
+    color: $text-muted;
+    text-align: center;
+  }
+}
+
+.appointments-table-wrap {
+  overflow-x: auto;
+}
+
+.appointments-table {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.85rem;
+
+  th,
+  td {
+    padding: 0.8rem 1rem;
+    border-bottom: 1px solid $border-color;
+    vertical-align: middle;
+  }
+
+  th {
+    color: $text-muted;
+    background: #f8fafc;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  &__row--cancelled {
+    color: $text-muted;
+    background: #f8fafc;
+  }
+
+  &__secondary {
+    display: block;
+    margin-top: 0.2rem;
+    color: $text-muted;
+    font-size: 0.8rem;
+  }
+
+  &__action {
+    white-space: nowrap;
+  }
+}
+
+.appointment-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &--urgent {
+    background: #ffedd5;
+    color: #9a3412;
+  }
+
+  &--cancelled {
+    background: #e2e8f0;
+    color: #475569;
+  }
+}
+
+.appointment-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0;
+
+  div {
+    min-width: 0;
+  }
+
+  dt {
+    margin-bottom: 0.25rem;
+    color: $text-muted;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: $text-main;
+    font-size: 0.9rem;
+  }
+}
+
 .calendar-card {
   background: $bg-card;
   border: 1px solid $border-color;
@@ -451,6 +602,10 @@ body {
 
   @media (max-width: 480px) {
     .booking-form__fields {
+      grid-template-columns: 1fr;
+    }
+
+    .appointment-details {
       grid-template-columns: 1fr;
     }
   }

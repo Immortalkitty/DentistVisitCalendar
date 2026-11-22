@@ -68,25 +68,15 @@ export function useAppointments() {
     };
   }, []);
 
-  const persistUpdate = useCallback((updater: (prev: Appointment[]) => Appointment[]) => {
-    setAppointments((prev) => {
-      const next = updater(prev);
-      saveAppointmentsToFile(next).catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to write to db/appointments.json');
-      });
-      return next;
-    });
-  }, []);
-
-  const addAppointment = useCallback(
-    async (newApt: Appointment) => {
-      const next = [...appointments, newApt];
+  const persistUpdate = useCallback(
+    async (updater: (prev: Appointment[]) => Appointment[]) => {
+      const next = updater(appointments);
       setError(null);
       try {
         await saveAppointmentsToFile(next);
         setAppointments(next);
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Failed to save appointment';
+        const message = err instanceof Error ? err.message : 'Failed to save appointments';
         setError(message);
         throw new Error(message, { cause: err });
       }
@@ -94,19 +84,22 @@ export function useAppointments() {
     [appointments]
   );
 
+  const addAppointment = useCallback(
+    (newApt: Appointment) => persistUpdate((prev) => [...prev, newApt]),
+    [persistUpdate]
+  );
+
   const updateAppointment = useCallback(
-    (updated: Appointment) => {
-      persistUpdate((prev) => prev.map((apt) => (apt.id === updated.id ? updated : apt)));
-    },
+    (updated: Appointment) =>
+      persistUpdate((prev) => prev.map((apt) => (apt.id === updated.id ? updated : apt))),
     [persistUpdate]
   );
 
   const cancelAppointment = useCallback(
-    (id: string) => {
+    (id: string) =>
       persistUpdate((prev) =>
         prev.map((apt) => (apt.id === id ? { ...apt, status: 'cancelled' } : apt))
-      );
-    },
+      ),
     [persistUpdate]
   );
 
