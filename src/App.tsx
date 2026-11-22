@@ -7,7 +7,9 @@ import interactionPlugin from '@fullcalendar/react/interaction';
 import plLocale from '@fullcalendar/react/locales/pl';
 import { Calendar, Users, ShieldCheck, User, RotateCcw } from 'lucide-react';
 
+import AuthScreen from './components/AuthScreen';
 import { DOCTORS } from './data/doctors';
+import { useDemoAuth, type DemoUser } from './hooks/useDemoAuth';
 import { useAppointments } from './hooks/useAppointments';
 import {
   buildPatientCalendarEvents,
@@ -20,7 +22,6 @@ import type {
   AppointmentStatus,
   DentalService,
   Doctor,
-  UserRole,
 } from './types/calendar';
 
 type FullCalendarProps = ComponentProps<typeof FullCalendar>;
@@ -133,7 +134,22 @@ function getInitialWeekRange() {
   return { start, end };
 }
 
+interface AuthenticatedAppProps {
+  user: DemoUser;
+  onLogout: () => void;
+}
+
 export default function App() {
+  const { user, login, registerPatient, logout } = useDemoAuth();
+
+  if (!user) {
+    return <AuthScreen onLogin={login} onRegister={registerPatient} />;
+  }
+
+  return <AuthenticatedApp user={user} onLogout={logout} />;
+}
+
+function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
   const {
     appointments,
     isLoading,
@@ -144,7 +160,7 @@ export default function App() {
     cancelAppointment,
   } = useAppointments();
 
-  const [role, setRole] = useState<UserRole>('patient');
+  const role = user.role;
   const [selectedDoctorId, setSelectedDoctorId] = useState<string | 'all'>('all');
   const [visibleRange, setVisibleRange] = useState(getInitialWeekRange);
 
@@ -285,7 +301,12 @@ export default function App() {
       setSelectedSlot(slot);
       setSelectedServiceId(initialServiceOption?.service.id ?? '');
       setSelectedBookingDoctorId(initialServiceOption?.doctorIds[0] ?? '');
-      setBookingForm(EMPTY_BOOKING_FORM);
+      setBookingForm({
+        ...EMPTY_BOOKING_FORM,
+        firstName: user.role === 'patient' ? user.firstName : '',
+        lastName: user.role === 'patient' ? user.lastName : '',
+        email: user.role === 'patient' ? user.email : '',
+      });
       setBookingError(null);
       setBookingConfirmation(null);
     } else {
@@ -508,34 +529,20 @@ export default function App() {
         </div>
 
         <div className="top-bar__actions">
-          <div className="role-switch" role="group" aria-label="Tryb widoku">
-            <button
-              type="button"
-              className={role === 'patient' ? 'active' : ''}
-              onClick={() => {
-                setRole('patient');
-                setSelectedAdminAppointment(null);
-              }}
-            >
-              <User size={16} />
-              Widok Pacjenta
-            </button>
-            <button
-              type="button"
-              className={role === 'admin' ? 'active' : ''}
-              onClick={() => {
-                setRole('admin');
-                setSelectedSlot(null);
-              }}
-            >
-              <ShieldCheck size={16} />
-              Recepcja (Admin)
-            </button>
+          <div className="current-user">
+            {role === 'admin' ? <ShieldCheck size={16} /> : <User size={16} />}
+            <span>
+              {role === 'admin' ? 'Recepcja' : 'Pacjent'}: {user.firstName} {user.lastName}
+            </span>
           </div>
-
-          <button type="button" className="btn-secondary" onClick={resetDemoData}>
-            <RotateCcw size={15} />
-            Resetuj dane demo
+          {role === 'admin' && (
+            <button type="button" className="btn-secondary" onClick={resetDemoData}>
+              <RotateCcw size={15} />
+              Resetuj dane demo
+            </button>
+          )}
+          <button type="button" className="btn-secondary" onClick={onLogout}>
+            Wyloguj
           </button>
         </div>
       </header>
