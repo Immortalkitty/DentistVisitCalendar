@@ -79,10 +79,19 @@ export function useAppointments() {
   }, []);
 
   const addAppointment = useCallback(
-    (newApt: Appointment) => {
-      persistUpdate((prev) => [...prev, newApt]);
+    async (newApt: Appointment) => {
+      const next = [...appointments, newApt];
+      setError(null);
+      try {
+        await saveAppointmentsToFile(next);
+        setAppointments(next);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to save appointment';
+        setError(message);
+        throw new Error(message, { cause: err });
+      }
     },
-    [persistUpdate]
+    [appointments]
   );
 
   const updateAppointment = useCallback(

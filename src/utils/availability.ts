@@ -104,9 +104,18 @@ export function buildPatientCalendarEvents(
 
           if (workingDoctors.length === 0) continue;
 
-          const freeDoctors = getAvailableDoctorsForSlot(appointments, slotStart, slotEnd).filter(
-            (doc) => selectedDoctorId === 'all' || doc.id === selectedDoctorId
-          );
+          const freeDoctors = getAvailableDoctorsForSlot(appointments, slotStart, slotEnd)
+            .filter((doc) => selectedDoctorId === 'all' || doc.id === selectedDoctorId)
+            .filter((doctor) =>
+              doctor.services.some((service) =>
+                isDoctorAvailableForService(
+                  appointments,
+                  doctor.id,
+                  slotStart,
+                  service.durationMinutes
+                )
+              )
+            );
 
           const zonedStart = toZonedISODateTime(slotStart);
           const zonedEnd = toZonedISODateTime(slotEnd);

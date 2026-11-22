@@ -1,4 +1,4 @@
-import { useState, useMemo, type ComponentProps } from 'react';
+import { useState, useMemo, type FormEvent, type ComponentProps } from 'react';
 import FullCalendar from '@fullcalendar/react';
 import classicThemePlugin from '@fullcalendar/react/themes/classic';
 import dayGridPlugin from '@fullcalendar/react/daygrid';
@@ -9,9 +9,18 @@ import { Calendar, Users, ShieldCheck, User, RotateCcw } from 'lucide-react';
 
 import { DOCTORS } from './data/doctors';
 import { useAppointments } from './hooks/useAppointments';
-import { buildPatientCalendarEvents, type CalendarEventItem } from './utils/availability';
-import { CLINIC_TIMEZONE } from './utils/time';
-import type { Appointment, Doctor, UserRole } from './types/calendar';
+import {
+  buildPatientCalendarEvents,
+  isDoctorAvailableForService,
+  type CalendarEventItem,
+} from './utils/availability';
+import { CLINIC_TIMEZONE, toZonedISODateTime } from './utils/time';
+import type {
+  Appointment,
+  DentalService,
+  Doctor,
+  UserRole,
+} from './types/calendar';
 
 type FullCalendarProps = ComponentProps<typeof FullCalendar>;
 type DatesSetArg = Parameters<NonNullable<FullCalendarProps['datesSet']>>[0];
@@ -21,6 +30,55 @@ interface SelectedPatientSlot {
   start: Date;
   end: Date;
   availableDoctors: Doctor[];
+}
+
+interface BookingServiceOption {
+  service: DentalService;
+  doctorIds: string[];
+}
+
+interface BookingFormState {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  note: string;
+}
+
+const EMPTY_BOOKING_FORM: BookingFormState = {
+  firstName: '',
+  lastName: '',
+  email: '',
+  phone: '',
+  note: '',
+};
+
+function getBookingServiceOptions(
+  slot: SelectedPatientSlot,
+  appointments: Appointment[],
+  selectedDoctorId: string | 'all'
+): BookingServiceOption[] {
+  const options = new Map<string, BookingServiceOption>();
+
+  for (const doctor of DOCTORS) {
+    for (const service of doctor.services) {
+      const isAvailable =
+        (selectedDoctorId === 'all' || doctor.id === selectedDoctorId) &&
+        slot.availableDoctors.some((availableDoctor) => availableDoctor.id === doctor.id) &&
+        isDoctorAvailableForService(
+          appointments,
+          doctor.id,
+          slot.start,
+          service.durationMinutes
+        );
+
+      const option = options.get(service.id) ?? { service, doctorIds: [] };
+      if (isAvailable) option.doctorIds.push(doctor.id);
+      options.set(service.id, option);
+    }
+  }
+
+  return [...options.values()];
 }
 
 function getInitialWeekRange() {
@@ -37,7 +95,7 @@ function getInitialWeekRange() {
 }
 
 export default function App() {
-  const { appointments, isLoading, error, resetDemoData } = useAppointments();
+  const { appointments, isLoading, error, resetDemoData, addAppointment } = useAppointments();
 
   const [role, setRole] = useState<UserRole>('patient');
   const [selectedDoctorId, setSelectedDoctorId] = useState<string | 'all'>('all');
@@ -45,6 +103,39 @@ export default function App() {
 
   const [selectedSlot, setSelectedSlot] = useState<SelectedPatientSlot | null>(null);
   const [selectedAdminAppointment, setSelectedAdminAppointment] = useState<Appointment | null>(null);
+  const [selectedServiceId, setSelectedServiceId] = useState('');
+  const [selectedBookingDoctorId, setSelectedBookingDoctorId] = useState('');
+  const [bookingForm, setBookingForm] = useState<BookingFormState>(EMPTY_BOOKING_FORM);
+  const [bookingError, setBookingError] = useState<string | null>(null);
+  const [isBooking, setIsBooking] = useState(false);
+  const [bookingConfirmation, setBookingConfirmation] = useState<Appointment | null>(null);
+
+  const bookingServiceOptions = useMemo(
+    () =>
+      selectedSlot
+        ? getBookingServiceOptions(selectedSlot, appointments, selectedDoctorId)
+        : [],
+    [selectedSlot, appointments, selectedDoctorId]
+  );
+  const selectedBookingService = bookingServiceOptions.find(
+    ({ service }) => service.id === selectedServiceId
+  )?.service;
+  const availableBookingDoctors = selectedSlot && selectedBookingService
+    ? selectedSlot.availableDoctors.filter(
+        (doctor) =>
+          doctor.services.some((service) => service.id === selectedBookingService.id) &&
+          isDoctorAvailableForService(
+            appointments,
+            doctor.id,
+            selectedSlot.start,
+            selectedBookingService.durationMinutes
+          )
+      )
+    : [];
+  const selectedBookingDoctor =
+    availableBookingDoctors.find((doctor) => doctor.id === selectedBookingDoctorId) ??
+    availableBookingDoctors[0] ??
+    null;
 
   const selectedDoctor = useMemo(
     () => DOCTORS.find((doc) => doc.id === selectedDoctorId) ?? null,
@@ -115,11 +206,19 @@ export default function App() {
       }
 
       setSelectedAdminAppointment(null);
-      setSelectedSlot({
+      const slot = {
         start: arg.event.start,
         end: arg.event.end,
         availableDoctors,
-      });
+      };
+      const serviceOptions = getBookingServiceOptions(slot, appointments, selectedDoctorId);
+      const initialServiceOption = serviceOptions.find((option) => option.doctorIds.length > 0);
+      setSelectedSlot(slot);
+      setSelectedServiceId(initialServiceOption?.service.id ?? '');
+      setSelectedBookingDoctorId(initialServiceOption?.doctorIds[0] ?? '');
+      setBookingForm(EMPTY_BOOKING_FORM);
+      setBookingError(null);
+      setBookingConfirmation(null);
     } else {
       const { appointment } = arg.event.extendedProps as { appointment?: Appointment };
       if (appointment) {
@@ -127,6 +226,89 @@ export default function App() {
         setSelectedAdminAppointment(appointment);
       }
     }
+  };
+
+  const handleBookingSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (
+      !bookingForm.firstName.trim() ||
+      !bookingForm.lastName.trim() ||
+      !bookingForm.email.trim()
+    ) {
+      setBookingError('Podaj imię, nazwisko i adres e-mail.');
+      return;
+    }
+
+    if (!selectedSlot || !selectedBookingService || !selectedBookingDoctor) {
+      setBookingError('Wybierz usługę i lekarza dostępnych w tym terminie.');
+      return;
+    }
+
+    if (
+      !isDoctorAvailableForService(
+        appointments,
+        selectedBookingDoctor.id,
+        selectedSlot.start,
+        selectedBookingService.durationMinutes
+      )
+    ) {
+      setBookingError('Ten termin nie jest już dostępny. Wybierz inny termin.');
+      return;
+    }
+
+    const appointment: Appointment = {
+      id: crypto.randomUUID(),
+      doctorId: selectedBookingDoctor.id,
+      serviceId: selectedBookingService.id,
+      serviceName: selectedBookingService.name,
+      start: toZonedISODateTime(selectedSlot.start),
+      end: toZonedISODateTime(
+        new Date(selectedSlot.start.getTime() + selectedBookingService.durationMinutes * 60_000)
+      ),
+      timeZone: CLINIC_TIMEZONE,
+      status: 'confirmed',
+      patient: {
+        firstName: bookingForm.firstName.trim(),
+        lastName: bookingForm.lastName.trim(),
+        email: bookingForm.email.trim(),
+        phone: bookingForm.phone.trim(),
+      },
+      patientNote: bookingForm.note.trim() || undefined,
+    };
+
+    setIsBooking(true);
+    setBookingError(null);
+    try {
+      await addAppointment(appointment);
+      setBookingConfirmation(appointment);
+      setSelectedSlot(null);
+      setBookingForm(EMPTY_BOOKING_FORM);
+    } catch (err) {
+      setBookingError(err instanceof Error ? err.message : 'Nie udało się zapisać rezerwacji.');
+    } finally {
+      setIsBooking(false);
+    }
+  };
+
+  const closeBookingDialog = () => {
+    if (isBooking) return;
+    setSelectedSlot(null);
+    setBookingError(null);
+  };
+
+  const appointmentDateTime = (appointment: Appointment) => {
+    const start = new Date(appointment.start);
+    return `${start.toLocaleDateString('pl-PL', {
+      timeZone: CLINIC_TIMEZONE,
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    })}, ${start.toLocaleTimeString('pl-PL', {
+      timeZone: CLINIC_TIMEZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+    })}`;
   };
 
   return (
@@ -201,23 +383,6 @@ export default function App() {
         ))}
       </section>
 
-      {selectedSlot && (
-        <div className="selection-banner">
-          <span>
-            Wybrano wolny termin:{' '}
-            <strong>
-              {selectedSlot.start.toLocaleDateString('pl-PL')}{' '}
-              {selectedSlot.start.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}
-            </strong>{' '}
-            — dostępni lekarze w tym slocie:{' '}
-            <strong>{selectedSlot.availableDoctors.map((d) => d.name).join(', ')}</strong>
-          </span>
-          <button type="button" onClick={() => setSelectedSlot(null)}>
-            Zamknij
-          </button>
-        </div>
-      )}
-
       {selectedAdminAppointment && (
         <div className="selection-banner">
           <span>
@@ -234,7 +399,227 @@ export default function App() {
         </div>
       )}
 
+      {bookingConfirmation && (
+        <div className="selection-banner selection-banner--success" role="status">
+          <span>
+            Rezerwacja potwierdzona: <strong>{bookingConfirmation.serviceName}</strong>,{' '}
+            {appointmentDateTime(bookingConfirmation)} — {bookingConfirmation.patient.firstName}{' '}
+            {bookingConfirmation.patient.lastName}. Wizyta jest zapisana w kalendarzu.
+          </span>
+          <button type="button" onClick={() => setBookingConfirmation(null)}>
+            Zamknij
+          </button>
+        </div>
+      )}
+
       {error && <div className="status-box status-box--error">Błąd bazy danych: {error}</div>}
+
+      {selectedSlot && (
+        <div className="booking-modal-backdrop">
+          <section
+            className="booking-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="booking-modal-title"
+          >
+            <header className="booking-modal__header">
+              <div>
+                <h2 id="booking-modal-title">Rezerwacja wizyty</h2>
+                <p>
+                  {selectedSlot.start.toLocaleDateString('pl-PL', {
+                    timeZone: CLINIC_TIMEZONE,
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric',
+                  })}{' '}
+                  o{' '}
+                  {selectedSlot.start.toLocaleTimeString('pl-PL', {
+                    timeZone: CLINIC_TIMEZONE,
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="booking-modal__close"
+                aria-label="Zamknij formularz"
+                onClick={closeBookingDialog}
+                disabled={isBooking}
+              >
+                ×
+              </button>
+            </header>
+
+            <form className="booking-form" onSubmit={handleBookingSubmit}>
+              {!bookingServiceOptions.some((option) => option.doctorIds.length > 0) ? (
+                <p className="booking-form__error" role="alert">
+                  Brak usług dostępnych przez wymagany czas w wybranym terminie. Wybierz inny slot.
+                </p>
+              ) : (
+                <>
+                  <label>
+                    Usługa
+                    <select
+                      required
+                      value={selectedBookingService?.id ?? ''}
+                      onChange={(event) => {
+                        const serviceId = event.target.value;
+                        const option = bookingServiceOptions.find(
+                          ({ service }) => service.id === serviceId
+                        );
+                        setSelectedServiceId(serviceId);
+                        setSelectedBookingDoctorId(option?.doctorIds[0] ?? '');
+                        setBookingError(null);
+                      }}
+                    >
+                      {bookingServiceOptions.map(({ service, doctorIds }) => {
+                        const doctorDoesNotOfferService =
+                          selectedDoctorId !== 'all' &&
+                          !selectedDoctor?.services.some(
+                            (doctorService) => doctorService.id === service.id
+                          );
+
+                        return (
+                          <option
+                            key={service.id}
+                            value={service.id}
+                            disabled={doctorIds.length === 0}
+                          >
+                            {service.name} · {service.durationMinutes} min
+                            {doctorDoesNotOfferService
+                              ? ` — ${selectedDoctor?.name} nie wykonuje tej usługi`
+                              : doctorIds.length === 0
+                                ? ' — brak dostępnego terminu'
+                                : ''}{' '}
+                            ·{' '}
+                            {new Intl.NumberFormat('pl-PL', {
+                              style: 'currency',
+                              currency: 'PLN',
+                              maximumFractionDigits: 0,
+                            }).format(service.pricePln)}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <span className="booking-form__hint">
+                      W widoku konkretnego lekarza wyszarzone usługi mogą nie być przez niego
+                      wykonywane albo nie mieścić się w grafiku. Widok wszystkich lekarzy pokazuje
+                      dostępność całej kliniki.
+                    </span>
+                  </label>
+
+                  <label>
+                    Lekarz
+                    <select
+                      required
+                      value={selectedBookingDoctor?.id ?? ''}
+                      onChange={(event) => setSelectedBookingDoctorId(event.target.value)}
+                    >
+                      {availableBookingDoctors.map((doctor) => (
+                        <option key={doctor.id} value={doctor.id}>
+                          {doctor.name} ({doctor.room})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div className="booking-form__fields">
+                    <label>
+                      Imię
+                      <input
+                        autoComplete="given-name"
+                        required
+                        value={bookingForm.firstName}
+                        onChange={(event) =>
+                          setBookingForm({ ...bookingForm, firstName: event.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Nazwisko
+                      <input
+                        autoComplete="family-name"
+                        required
+                        value={bookingForm.lastName}
+                        onChange={(event) =>
+                          setBookingForm({ ...bookingForm, lastName: event.target.value })
+                        }
+                      />
+                    </label>
+                  </div>
+
+                  <label>
+                    E-mail
+                    <input
+                      type="email"
+                      autoComplete="email"
+                      required
+                      value={bookingForm.email}
+                      onChange={(event) =>
+                        setBookingForm({ ...bookingForm, email: event.target.value })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    Telefon <span className="booking-form__optional">(opcjonalnie)</span>
+                    <input
+                      type="tel"
+                      autoComplete="tel"
+                      value={bookingForm.phone}
+                      onChange={(event) =>
+                        setBookingForm({ ...bookingForm, phone: event.target.value })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    Notatka dla kliniki <span className="booking-form__optional">(opcjonalnie)</span>
+                    <textarea
+                      rows={3}
+                      value={bookingForm.note}
+                      onChange={(event) =>
+                        setBookingForm({ ...bookingForm, note: event.target.value })
+                      }
+                    />
+                  </label>
+                </>
+              )}
+
+              {bookingError && (
+                <p className="booking-form__error" role="alert">
+                  {bookingError}
+                </p>
+              )}
+
+              <footer className="booking-form__actions">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={closeBookingDialog}
+                  disabled={isBooking}
+                >
+                  Anuluj
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={
+                    isBooking ||
+                      !bookingServiceOptions.some((option) => option.doctorIds.length > 0) ||
+                    !selectedBookingService ||
+                    !selectedBookingDoctor
+                  }
+                >
+                  {isBooking ? 'Zapisywanie…' : 'Potwierdź rezerwację'}
+                </button>
+              </footer>
+            </form>
+          </section>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="status-box">Ładowanie grafiku z db/appointments.json...</div>
