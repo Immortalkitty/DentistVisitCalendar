@@ -12,7 +12,16 @@ import dayGridPlugin from '@fullcalendar/react/daygrid';
 import timeGridPlugin from '@fullcalendar/react/timegrid';
 import interactionPlugin from '@fullcalendar/react/interaction';
 import plLocale from '@fullcalendar/react/locales/pl';
-import { Calendar, Users, ShieldCheck, User, RotateCcw } from 'lucide-react';
+import {
+  CalendarCheck,
+  ClipboardList,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  ToothbrushSparkles,
+  User,
+  Users,
+} from 'lucide-react';
 
 import AuthScreen from './components/AuthScreen';
 import { DOCTORS } from './data/doctors';
@@ -170,8 +179,24 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
   const role = user.role;
   const [currentTime, setCurrentTime] = useState<number | null>(null);
   const currentTimeRef = useRef<number | null>(null);
+  const [isMobile, setIsMobile] = useState(false);
   const [selectedDoctorId, setSelectedDoctorId] = useState<string | 'all'>('all');
+  const [appointmentSearch, setAppointmentSearch] = useState('');
+  const [appointmentStatusFilter, setAppointmentStatusFilter] = useState<
+    'all' | AppointmentStatus
+  >('all');
+  const [appointmentSort, setAppointmentSort] = useState<
+    'date-asc' | 'date-desc' | 'patient-asc' | 'patient-desc'
+  >('date-asc');
+  const [patientAppointmentSearch, setPatientAppointmentSearch] = useState('');
+  const [patientAppointmentStatus, setPatientAppointmentStatus] = useState<
+    'all' | AppointmentStatus
+  >('all');
+  const [patientAppointmentSort, setPatientAppointmentSort] = useState<'date-asc' | 'date-desc'>(
+    'date-asc'
+  );
   const [visibleRange, setVisibleRange] = useState(getInitialWeekRange);
+  const [calendarDate, setCalendarDate] = useState(() => new Date());
 
   const [selectedSlot, setSelectedSlot] = useState<SelectedPatientSlot | null>(null);
   const [selectedAdminAppointment, setSelectedAdminAppointment] = useState<Appointment | null>(null);
@@ -201,6 +226,14 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
     updateCurrentTime();
     const intervalId = window.setInterval(updateCurrentTime, 1_000);
     return () => window.clearInterval(intervalId);
+  }, []);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 768px)');
+    const updateIsMobile = () => setIsMobile(mediaQuery.matches);
+    updateIsMobile();
+    mediaQuery.addEventListener('change', updateIsMobile);
+    return () => mediaQuery.removeEventListener('change', updateIsMobile);
   }, []);
 
   const bookingServiceOptions = useMemo(
@@ -235,23 +268,94 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
     [selectedDoctorId]
   );
 
-  const adminAppointments = useMemo(
-    () =>
-      appointments
-        .filter((appointment) =>
-          selectedDoctorId === 'all' || appointment.doctorId === selectedDoctorId
-        )
-        .sort((a, b) => Date.parse(a.start) - Date.parse(b.start)),
-    [appointments, selectedDoctorId]
-  );
+  const adminAppointments = useMemo(() => {
+    const query = appointmentSearch.trim().toLocaleLowerCase('pl-PL');
+    const filteredAppointments = appointments.filter((appointment) => {
+      if (selectedDoctorId !== 'all' && appointment.doctorId !== selectedDoctorId) return false;
+      if (appointmentStatusFilter !== 'all' && appointment.status !== appointmentStatusFilter) {
+        return false;
+      }
 
-  const patientAppointments = useMemo(
+      if (!query) return true;
+      const doctor = DOCTORS.find((item) => item.id === appointment.doctorId);
+      const searchText = [
+        appointment.patient.firstName,
+        appointment.patient.lastName,
+        appointment.patient.email,
+        appointment.serviceName,
+        doctor?.name,
+      ]
+        .join(' ')
+        .toLocaleLowerCase('pl-PL');
+      return searchText.includes(query);
+    });
+
+    return filteredAppointments.sort((a, b) => {
+      if (appointmentSort === 'date-desc') return Date.parse(b.start) - Date.parse(a.start);
+      if (appointmentSort === 'patient-asc' || appointmentSort === 'patient-desc') {
+        const order = `${a.patient.lastName} ${a.patient.firstName}`.localeCompare(
+          `${b.patient.lastName} ${b.patient.firstName}`,
+          'pl'
+        );
+        return appointmentSort === 'patient-asc' ? order : -order;
+      }
+      return Date.parse(a.start) - Date.parse(b.start);
+    });
+  }, [
+    appointments,
+    selectedDoctorId,
+    appointmentSearch,
+    appointmentStatusFilter,
+    appointmentSort,
+  ]);
+
+  const allPatientAppointments = useMemo(
     () =>
-      appointments
-        .filter((appointment) => appointment.patient.email.toLowerCase() === user.email.toLowerCase())
-        .sort((a, b) => Date.parse(a.start) - Date.parse(b.start)),
+      appointments.filter(
+        (appointment) =>
+          appointment.patient.email.toLowerCase() === user.email.toLowerCase()
+      ),
     [appointments, user.email]
   );
+  const patientAppointments = useMemo(() => {
+    const query = patientAppointmentSearch.trim().toLocaleLowerCase('pl-PL');
+    return allPatientAppointments
+      .filter((appointment) => {
+        if (
+          patientAppointmentStatus !== 'all' &&
+          appointment.status !== patientAppointmentStatus
+        ) {
+          return false;
+        }
+        if (!query) return true;
+
+        const doctor = DOCTORS.find((item) => item.id === appointment.doctorId);
+        const appointmentDate = new Date(appointment.start).toLocaleDateString('pl-PL', {
+          timeZone: CLINIC_TIMEZONE,
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        });
+        const searchText = [
+          appointment.serviceName,
+          doctor?.name,
+          appointmentDate,
+        ]
+          .join(' ')
+          .toLocaleLowerCase('pl-PL');
+        return searchText.includes(query);
+      })
+      .sort((a, b) =>
+        patientAppointmentSort === 'date-desc'
+          ? Date.parse(b.start) - Date.parse(a.start)
+          : Date.parse(a.start) - Date.parse(b.start)
+      );
+  }, [
+    allPatientAppointments,
+    patientAppointmentSearch,
+    patientAppointmentStatus,
+    patientAppointmentSort,
+  ]);
   const canPatientModifySelectedAppointment = Boolean(
     selectedAdminAppointment &&
       selectedAdminAppointment.status !== 'cancelled' &&
@@ -314,6 +418,7 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
 
   const handleDatesSet = (arg: DatesSetArg) => {
     setVisibleRange({ start: arg.start, end: arg.end });
+    setCalendarDate(arg.view.calendar.getDate());
   };
 
   const openAdminAppointment = (appointment: Appointment) => {
@@ -599,10 +704,15 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
     <div className="app-shell">
       <header className="top-bar">
         <div className="top-bar__brand">
-          <Calendar size={28} color="#2563eb" />
+          <div className="clinic-brand-mark" aria-hidden="true">
+            <ToothbrushSparkles size={25} />
+          </div>
           <div>
-            <h1>Klinika Stomatologiczna — System Rezerwacji</h1>
-            <p>Strefa czasowa kliniki: {CLINIC_TIMEZONE}</p>
+            <div className="clinic-brand-wordmark">
+              <h1>DentCare</h1>
+              <span>STOMATOLOGIA</span>
+            </div>
+            <p>Klinika Stomatologiczna · Rezerwacje online · {CLINIC_TIMEZONE}</p>
           </div>
         </div>
 
@@ -898,14 +1008,16 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
       ) : (
         <main className="calendar-card">
           <FullCalendar
+            key={isMobile ? 'mobile-calendar' : 'desktop-calendar'}
             plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin, classicThemePlugin]}
             locale={plLocale}
             timeZone={CLINIC_TIMEZONE}
-            initialView={window.innerWidth < 768 ? 'timeGridDay' : 'timeGridWeek'}
+            initialDate={calendarDate}
+            initialView={isMobile ? 'timeGridDay' : 'timeGridWeek'}
             headerToolbar={{
-              left: 'prev,next today',
+              left: isMobile ? 'prev,next' : 'prev,next today',
               center: 'title',
-              right: 'dayGridMonth,timeGridWeek,timeGridDay',
+              right: isMobile ? 'today' : 'dayGridMonth,timeGridWeek,timeGridDay',
             }}
             slotMinTime="08:00:00"
             slotMaxTime="18:30:00"
@@ -925,13 +1037,80 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
         <section className="appointments-panel" aria-labelledby="appointments-list-title">
           <header className="appointments-panel__header">
             <div>
-              <h2 id="appointments-list-title">Rezerwacje</h2>
-              <p>{adminAppointments.length} wizyt</p>
+              <h2 id="appointments-list-title">
+                <ClipboardList size={19} />
+                Rezerwacje
+              </h2>
+              <p>
+                Pokazano {adminAppointments.length} z{' '}
+                {
+                  appointments.filter(
+                    (appointment) =>
+                      selectedDoctorId === 'all' || appointment.doctorId === selectedDoctorId
+                  ).length
+                }{' '}
+                wizyt
+              </p>
             </div>
           </header>
 
+          <div className="appointment-filters" aria-label="Filtrowanie i sortowanie rezerwacji">
+            <label className="appointment-filters__search">
+              <span>Szukaj</span>
+              <span className="appointment-filters__input-wrap">
+                <Search size={16} aria-hidden="true" />
+                <input
+                  type="search"
+                  placeholder="Pacjent, e-mail, usługa lub lekarz"
+                  value={appointmentSearch}
+                  onChange={(event) => setAppointmentSearch(event.target.value)}
+                />
+              </span>
+            </label>
+
+            <label>
+              Status
+              <select
+                value={appointmentStatusFilter}
+                onChange={(event) =>
+                  setAppointmentStatusFilter(event.target.value as 'all' | AppointmentStatus)
+                }
+              >
+                <option value="all">Wszystkie statusy</option>
+                <option value="confirmed">Potwierdzone</option>
+                <option value="urgent">Pilne</option>
+                <option value="cancelled">Anulowane</option>
+              </select>
+            </label>
+
+            <label>
+              Sortuj
+              <select
+                value={appointmentSort}
+                onChange={(event) =>
+                  setAppointmentSort(
+                    event.target.value as
+                      | 'date-asc'
+                      | 'date-desc'
+                      | 'patient-asc'
+                      | 'patient-desc'
+                  )
+                }
+              >
+                <option value="date-asc">Termin: najpierw najbliższe</option>
+                <option value="date-desc">Termin: najpierw najpóźniejsze</option>
+                <option value="patient-asc">Pacjent: A–Z</option>
+                <option value="patient-desc">Pacjent: Z–A</option>
+              </select>
+            </label>
+          </div>
+
           {adminAppointments.length === 0 ? (
-            <p className="appointments-panel__empty">Brak rezerwacji dla wybranego lekarza.</p>
+            <p className="appointments-panel__empty">
+              {appointments.length === 0
+                ? 'Brak rezerwacji dla wybranego lekarza.'
+                : 'Nie znaleziono rezerwacji spełniających wybrane kryteria.'}
+            </p>
           ) : (
             <div className="appointments-table-wrap">
               <table className="appointments-table">
@@ -998,14 +1177,64 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
         <section className="appointments-panel" aria-labelledby="my-appointments-title">
           <header className="appointments-panel__header">
             <div>
-              <h2 id="my-appointments-title">Moje wizyty</h2>
-              <p>{patientAppointments.length} rezerwacji</p>
+              <h2 id="my-appointments-title">
+                <CalendarCheck size={19} />
+                Moje wizyty
+              </h2>
+              <p>
+                Pokazano {patientAppointments.length} z {allPatientAppointments.length} wizyt
+              </p>
             </div>
           </header>
 
+          <div className="appointment-filters" aria-label="Filtrowanie i sortowanie moich wizyt">
+            <label className="appointment-filters__search">
+              <span>Szukaj</span>
+              <span className="appointment-filters__input-wrap">
+                <Search size={16} aria-hidden="true" />
+                <input
+                  type="search"
+                  placeholder="Usługa, lekarz lub data"
+                  value={patientAppointmentSearch}
+                  onChange={(event) => setPatientAppointmentSearch(event.target.value)}
+                />
+              </span>
+            </label>
+
+            <label>
+              Status
+              <select
+                value={patientAppointmentStatus}
+                onChange={(event) =>
+                  setPatientAppointmentStatus(event.target.value as 'all' | AppointmentStatus)
+                }
+              >
+                <option value="all">Wszystkie statusy</option>
+                <option value="confirmed">Potwierdzone</option>
+                <option value="urgent">Pilne</option>
+                <option value="cancelled">Anulowane</option>
+              </select>
+            </label>
+
+            <label>
+              Sortuj
+              <select
+                value={patientAppointmentSort}
+                onChange={(event) =>
+                  setPatientAppointmentSort(event.target.value as 'date-asc' | 'date-desc')
+                }
+              >
+                <option value="date-asc">Termin: najpierw najbliższe</option>
+                <option value="date-desc">Termin: najpierw najpóźniejsze</option>
+              </select>
+            </label>
+          </div>
+
           {patientAppointments.length === 0 ? (
             <p className="appointments-panel__empty">
-              Nie masz jeszcze zarezerwowanych wizyt. Wybierz wolny termin w kalendarzu.
+              {allPatientAppointments.length === 0
+                ? 'Nie masz jeszcze zarezerwowanych wizyt. Wybierz wolny termin w kalendarzu.'
+                : 'Nie znaleziono wizyt spełniających wybrane kryteria.'}
             </p>
           ) : (
             <div className="appointments-table-wrap">

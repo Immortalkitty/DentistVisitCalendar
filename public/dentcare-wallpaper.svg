@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="240" viewBox="0 0 260 240" fill="none">
+  <g stroke="#3b82f6" stroke-linecap="round" stroke-linejoin="round">
+    <path
+      d="M56 35c-7 0-11 5-18 5-9 0-16 7-16 18 0 21 12 29 15 50 1 6 4 10 8 10 5 0 7-5 9-12l2-9c.6-2 1.4-3 2.5-3s1.9 1 2.5 3l2 9c2 7 4 12 9 12 4 0 7-4 8-10 3-21 15-29 15-50 0-11-7-18-16-18-7 0-11-5-18-5Z"
+      fill="#dbeafe"
+      fill-opacity=".52"
+      stroke-opacity=".26"
+      stroke-width="2"
+      transform="rotate(-13 56 77)"
+    />
+    <path
+      d="M196 132c-5 0-8 4-13 4-7 0-12 5-12 14 0 16 9 22 11 38 1 4 3 7 6 7 4 0 5-4 7-9l1-6c.5-2 1-2 2-2s1.5 0 2 2l1 6c2 5 3 9 7 9 3 0 5-3 6-7 2-16 11-22 11-38 0-9-5-14-12-14-5 0-8-4-13-4Z"
+      fill="#bfdbfe"
+      fill-opacity=".34"
+      stroke-opacity=".22"
+      stroke-width="2"
+      transform="rotate(12 196 161)"
+    />
+    <path d="M142 37v15m-7.5-7.5h15m-110 126v12m-6-6h12m150 25v10m-5-5h10" stroke-opacity=".22" stroke-width="2.5"/>
+    <circle cx="124" cy="111" r="2" fill="#60a5fa" fill-opacity=".28" stroke="none"/>
+    <circle cx="35" cy="207" r="2.5" fill="#60a5fa" fill-opacity=".22" stroke="none"/>
+    <circle cx="235" cy="82" r="2" fill="#60a5fa" fill-opacity=".25" stroke="none"/>
+  </g>
+</svg>

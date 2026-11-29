@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Calendar, ShieldCheck, User } from 'lucide-react';
+import { ShieldCheck, ToothbrushSparkles, User } from 'lucide-react';
 import type { UserRole } from '../types/calendar';
 
 interface AuthScreenProps {
@@ -47,10 +47,12 @@ export default function AuthScreen({ onLogin, onRegister }: AuthScreenProps) {
     <main className="auth-page">
       <section className="auth-card" aria-labelledby="auth-title">
         <div className="auth-card__brand">
-          <Calendar size={30} color="#2563eb" />
+          <div className="clinic-brand-mark" aria-hidden="true">
+            <ToothbrushSparkles size={25} />
+          </div>
           <div>
-            <h1 id="auth-title">Klinika Stomatologiczna</h1>
-            <p>System rezerwacji wizyt</p>
+            <h1 id="auth-title">DentCare</h1>
+            <p>Klinika Stomatologiczna</p>
           </div>
         </div>
 
