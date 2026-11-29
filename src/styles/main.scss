@@ -315,6 +315,53 @@ body {
   }
 }
 
+.patient-calendar-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.65rem;
+    padding: 0.55rem 1rem;
+    border: 1px solid $border-color;
+    border-radius: 9px;
+    background: $bg-card;
+    color: $text-muted;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+
+    &:hover {
+      border-color: #93c5fd;
+      color: $primary;
+    }
+
+    &.active {
+      border-color: $primary;
+      background: #eff6ff;
+      color: $primary-hover;
+    }
+  }
+
+  &__count {
+    display: inline-grid;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    place-items: center;
+    padding: 0 0.3rem;
+    border-radius: 999px;
+    background: #dbeafe;
+    color: #1e40af;
+    font-size: 0.75rem;
+  }
+}
+
 .doctor-pill {
   display: inline-flex;
   align-items: center;
@@ -774,6 +821,10 @@ body {
     opacity: 0.55;
     text-decoration: line-through;
   }
+
+  .fc-event-my-appointment {
+    font-weight: 700;
+  }
 }
 
 .status-box {
@@ -822,6 +873,16 @@ body {
 
   .current-user {
     flex: 1 1 100%;
+  }
+
+  .patient-calendar-mode {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    button {
+      padding: 0.5rem;
+      font-size: 0.8rem;
+    }
   }
 
   .filter-bar {

@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  CalendarPlus,
   ToothbrushSparkles,
   User,
   Users,
@@ -181,6 +182,9 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
   const currentTimeRef = useRef<number | null>(null);
   const [isMobile, setIsMobile] = useState(false);
   const [selectedDoctorId, setSelectedDoctorId] = useState<string | 'all'>('all');
+  const [patientCalendarMode, setPatientCalendarMode] = useState<'booking' | 'appointments'>(
+    'booking'
+  );
   const [appointmentSearch, setAppointmentSearch] = useState('');
   const [appointmentStatusFilter, setAppointmentStatusFilter] = useState<
     'all' | AppointmentStatus
@@ -370,13 +374,39 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
 
   const calendarEvents: CalendarEventItem[] = useMemo(() => {
     if (role === 'patient') {
-      return buildPatientCalendarEvents(
-        appointments,
-        visibleRange.start,
-        visibleRange.end,
-        selectedDoctorId,
-        currentTime ?? Number.MAX_SAFE_INTEGER
-      );
+      if (patientCalendarMode === 'booking') {
+        return buildPatientCalendarEvents(
+          appointments,
+          visibleRange.start,
+          visibleRange.end,
+          selectedDoctorId,
+          currentTime ?? Number.MAX_SAFE_INTEGER
+        );
+      }
+
+      return appointments
+        .filter(
+          (appointment) =>
+            appointment.patient.email.toLowerCase() === user.email.toLowerCase() &&
+            (selectedDoctorId === 'all' || appointment.doctorId === selectedDoctorId)
+        )
+        .map((appointment) => {
+          const doctor = DOCTORS.find((item) => item.id === appointment.doctorId);
+          const isCancelled = appointment.status === 'cancelled';
+          const isUrgent = appointment.status === 'urgent';
+          return {
+            id: `my-${appointment.id}`,
+            title: `${isCancelled ? '[ANULOWANA] ' : isUrgent ? '[PILNA] ' : 'Moja wizyta · '}${appointment.serviceName}`,
+            start: appointment.start,
+            end: appointment.end,
+            color: isCancelled ? '#94a3b8' : doctor?.color ?? '#2563eb',
+            contrastColor: '#ffffff',
+            className: isCancelled
+              ? 'fc-event-cancelled fc-event-my-appointment'
+              : 'fc-event-my-appointment',
+            extendedProps: { appointment },
+          };
+        });
     }
 
     return appointments
@@ -399,7 +429,15 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
           },
         };
       });
-  }, [role, appointments, visibleRange, selectedDoctorId, currentTime]);
+  }, [
+    role,
+    appointments,
+    visibleRange,
+    selectedDoctorId,
+    currentTime,
+    user.email,
+    patientCalendarMode,
+  ]);
 
   const businessHours = useMemo(() => {
     if (selectedDoctor) {
@@ -430,7 +468,13 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
   };
 
   const handleEventClick = (arg: EventClickArg) => {
+    const { appointment } = arg.event.extendedProps as { appointment?: Appointment };
     if (role === 'patient') {
+      if (appointment) {
+        openAdminAppointment(appointment);
+        return;
+      }
+
       const { isAvailable, availableDoctors } = arg.event.extendedProps as {
         isAvailable?: boolean;
         availableDoctors?: Doctor[];
@@ -459,11 +503,8 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
       });
       setBookingError(null);
       setBookingConfirmation(null);
-    } else {
-      const { appointment } = arg.event.extendedProps as { appointment?: Appointment };
-      if (appointment) {
-        openAdminAppointment(appointment);
-      }
+    } else if (appointment) {
+      openAdminAppointment(appointment);
     }
   };
 
@@ -1003,10 +1044,53 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
         </div>
       )}
 
+      {role === 'patient' && (
+        <nav className="patient-calendar-mode" aria-label="Widok kalendarza">
+          <button
+            type="button"
+            className={patientCalendarMode === 'booking' ? 'active' : ''}
+            aria-pressed={patientCalendarMode === 'booking'}
+            onClick={() => {
+              setPatientCalendarMode('booking');
+              setSelectedSlot(null);
+              setSelectedAdminAppointment(null);
+            }}
+          >
+            <CalendarPlus size={17} />
+            Umów wizytę
+          </button>
+          <button
+            type="button"
+            className={patientCalendarMode === 'appointments' ? 'active' : ''}
+            aria-pressed={patientCalendarMode === 'appointments'}
+            onClick={() => {
+              setPatientCalendarMode('appointments');
+              setSelectedSlot(null);
+              setSelectedAdminAppointment(null);
+            }}
+          >
+            <CalendarCheck size={17} />
+            Moje umówione wizyty
+            {allPatientAppointments.length > 0 && (
+              <span className="patient-calendar-mode__count">
+                {allPatientAppointments.length}
+              </span>
+            )}
+          </button>
+        </nav>
+      )}
+
       {isLoading || (role === 'patient' && currentTime === null) ? (
         <div className="status-box">Ładowanie grafiku z db/appointments.json...</div>
       ) : (
         <main className="calendar-card">
+          {role === 'patient' &&
+            patientCalendarMode === 'appointments' &&
+            allPatientAppointments.length === 0 && (
+              <p className="appointments-panel__empty">
+                Nie masz jeszcze umówionych wizyt. Wybierz „Umów wizytę”, aby zarezerwować termin.
+              </p>
+            )}
           <FullCalendar
             key={isMobile ? 'mobile-calendar' : 'desktop-calendar'}
             plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin, classicThemePlugin]}
@@ -1173,7 +1257,9 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
         </section>
       )}
 
-      {role === 'patient' && !isLoading && (
+      {role === 'patient' &&
+        patientCalendarMode === 'appointments' &&
+        !isLoading && (
         <section className="appointments-panel" aria-labelledby="my-appointments-title">
           <header className="appointments-panel__header">
             <div>

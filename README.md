@@ -74,12 +74,4 @@ export default defineConfig([
 
 ```
 
-todo: 
-responsywnosc,
-logowanie testy
-wysylanie automatycznego potiwerdzenia/
-widok moje wizyty -> jeszcze pacjentowy kalnedarzyk bylby cool
-
-
-filtrownaie
 
