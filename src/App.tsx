@@ -34,6 +34,11 @@ import {
   type CalendarEventItem,
 } from './utils/availability';
 import { CLINIC_TIMEZONE, toZonedISODateTime } from './utils/time';
+import {
+  createMockBookingConfirmation,
+  sendMockConfirmationToMailpit,
+  type MockEmailConfirmation,
+} from './utils/mockEmail';
 import type {
   Appointment,
   AppointmentStatus,
@@ -74,6 +79,11 @@ interface AdminAppointmentForm {
   phone: string;
   patientNote: string;
   adminNote: string;
+}
+
+interface EmailConfirmationView extends MockEmailConfirmation {
+  status: 'pending' | 'sent' | 'failed';
+  error?: string;
 }
 
 const EMPTY_BOOKING_FORM: BookingFormState = {
@@ -215,6 +225,7 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [isBooking, setIsBooking] = useState(false);
   const [bookingConfirmation, setBookingConfirmation] = useState<Appointment | null>(null);
+  const [emailConfirmation, setEmailConfirmation] = useState<EmailConfirmationView | null>(null);
 
   useEffect(() => {
     let lastPublishedMinute = -1;
@@ -503,6 +514,7 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
       });
       setBookingError(null);
       setBookingConfirmation(null);
+      setEmailConfirmation(null);
     } else if (appointment) {
       openAdminAppointment(appointment);
     }
@@ -566,9 +578,22 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
     setBookingError(null);
     try {
       await addAppointment(appointment);
+      const email = createMockBookingConfirmation(appointment, selectedBookingDoctor.name);
       setBookingConfirmation(appointment);
+      setEmailConfirmation({ ...email, status: 'pending' });
       setSelectedSlot(null);
       setBookingForm(EMPTY_BOOKING_FORM);
+
+      try {
+        await sendMockConfirmationToMailpit(email);
+        setEmailConfirmation({ ...email, status: 'sent' });
+      } catch (err) {
+        setEmailConfirmation({
+          ...email,
+          status: 'failed',
+          error: err instanceof Error ? err.message : 'Nie udało się wysłać wiadomości.',
+        });
+      }
     } catch (err) {
       setBookingError(err instanceof Error ? err.message : 'Nie udało się zapisać rezerwacji.');
     } finally {
@@ -818,16 +843,59 @@ function AuthenticatedApp({ user, onLogout }: AuthenticatedAppProps) {
       )}
 
       {bookingConfirmation && (
-        <div className="selection-banner selection-banner--success" role="status">
-          <span>
-            Rezerwacja potwierdzona: <strong>{bookingConfirmation.serviceName}</strong>,{' '}
-            {appointmentDateTime(bookingConfirmation)} — {bookingConfirmation.patient.firstName}{' '}
-            {bookingConfirmation.patient.lastName}. Wizyta jest zapisana w kalendarzu.
-          </span>
-          <button type="button" onClick={() => setBookingConfirmation(null)}>
-            Zamknij
-          </button>
-        </div>
+        <>
+          <div className="selection-banner selection-banner--success" role="status">
+            <span>
+              Rezerwacja potwierdzona: <strong>{bookingConfirmation.serviceName}</strong>,{' '}
+              {appointmentDateTime(bookingConfirmation)}.{' '}
+              {emailConfirmation?.status === 'sent'
+                ? 'Potwierdzenie wysłano do lokalnej skrzynki Mailpit.'
+                : emailConfirmation?.status === 'pending'
+                  ? 'Wysyłanie potwierdzenia do Mailpit…'
+                  : 'Rezerwacja zapisana, ale nie udało się wysłać potwierdzenia.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setBookingConfirmation(null);
+                setEmailConfirmation(null);
+              }}
+            >
+              Zamknij
+            </button>
+          </div>
+          {emailConfirmation && (
+            <section className="email-confirmation-preview" aria-label="Podgląd potwierdzenia e-mail">
+              <header>
+                <h2>Podgląd potwierdzenia</h2>
+                <span>
+                  {emailConfirmation.status === 'sent'
+                    ? 'Wiadomość przechwycona przez lokalny Mailpit'
+                    : emailConfirmation.status === 'pending'
+                      ? 'Wysyłanie do lokalnego Mailpit…'
+                      : 'Wiadomość nie została dostarczona'}
+                </span>
+              </header>
+              <dl>
+                <div>
+                  <dt>Do</dt>
+                  <dd>{emailConfirmation.to}</dd>
+                </div>
+                <div>
+                  <dt>Temat</dt>
+                  <dd>{emailConfirmation.subject}</dd>
+                </div>
+              </dl>
+              {emailConfirmation.error && (
+                <p className="email-confirmation-preview__error" role="alert">
+                  {emailConfirmation.error}
+                  {' '}Uruchom Mailpit poleceniem <code>docker compose up -d</code>.
+                </p>
+              )}
+              <pre>{emailConfirmation.body}</pre>
+            </section>
+          )}
+        </>
       )}
 
       {error && <div className="status-box status-box--error">Błąd bazy danych: {error}</div>}

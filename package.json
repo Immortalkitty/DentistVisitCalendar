@@ -7,17 +7,21 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "mailpit:up": "sudo docker compose up -d mailpit",
+    "mailpit:down": "sudo docker compose stop mailpit",
     "preview": "vite preview"
   },
   "dependencies": {
     "@fullcalendar/react": "^7.1.5",
     "lucide-react": "^1.77.0",
+    "nodemailer": "^10.6.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.19.2",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",

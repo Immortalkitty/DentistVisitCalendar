@@ -431,6 +431,83 @@ body {
   }
 }
 
+.email-confirmation-preview {
+  overflow: hidden;
+  border: 1px solid $border-color;
+  border-radius: 12px;
+  background: $bg-card;
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.8rem 1rem;
+    border-bottom: 1px solid $border-color;
+    background: #f8fafc;
+
+    h2 {
+      margin: 0;
+      font-size: 0.95rem;
+    }
+
+    span {
+      color: #92400e;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 0.5rem 1rem;
+    margin: 0;
+    padding: 0.9rem 1rem;
+    border-bottom: 1px solid $border-color;
+    font-size: 0.85rem;
+
+    div {
+      min-width: 0;
+    }
+
+    dt {
+      color: $text-muted;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+
+    dd {
+      margin: 0.15rem 0 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &__error {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid #fecaca;
+    background: #fef2f2;
+    color: #b91c1c;
+    font-size: 0.8rem;
+
+    code {
+      font-weight: 700;
+    }
+  }
+
+  pre {
+    margin: 0;
+    padding: 1rem;
+    color: $text-main;
+    font: inherit;
+    font-size: 0.85rem;
+    line-height: 1.55;
+    white-space: pre-wrap;
+  }
+}
+
 .booking-modal-backdrop {
   position: fixed;
   inset: 0;
